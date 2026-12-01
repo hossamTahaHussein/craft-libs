@@ -118,12 +118,29 @@ pub struct CommentBalloons<'a> {
     width: Option<f32>,
     now: Option<i64>,
     read_only: bool,
+    left: Option<bool>,
+}
+
+/// Whether the balloons go left of the pages: as `left` says, else as the interface reads (a
+/// right-to-left interface puts them at its start, the left).
+fn on_left(left: Option<bool>, interface_rtl: bool) -> bool {
+    left.unwrap_or(interface_rtl)
 }
 
 impl<'a> CommentBalloons<'a> {
     /// Balloons named `label` for `items` on `pages`, with the card state in `state`.
     pub fn new(label: impl Into<Label>, pages: &'a [PlacedPage], items: &'a [BalloonItem<'a>], state: &'a mut CommentsPanelState) -> Self {
-        CommentBalloons { label: label.into(), pages, items, state, place: BalloonPlace::Column, width: None, now: None, read_only: false }
+        CommentBalloons {
+            label: label.into(),
+            pages,
+            items,
+            state,
+            place: BalloonPlace::Column,
+            width: None,
+            now: None,
+            read_only: false,
+            left: None,
+        }
     }
 
     /// Whether the comments are read only (off by default): every card shows as a locked thread's does, its text
@@ -151,16 +168,26 @@ impl<'a> CommentBalloons<'a> {
         self
     }
 
+    /// Put the balloons left of the pages (`true`) or right of them (`false`) whatever the
+    /// interface's direction: a word processor puts a right-to-left document's markup area on the
+    /// left, as Word does, also in a left-to-right interface. The cards themselves still read in
+    /// the interface's direction.
+    pub fn left(mut self, left: bool) -> Self {
+        self.left = Some(left);
+        self
+    }
+
     /// Shows the balloons.
     ///
     /// Every card is measured and placed first, so the leaders can be shown beneath the cards; the cards' events
     /// are applied once all are shown.
     pub fn show(self, ui: &mut Ui) -> CommentBalloonsOutput {
-        let CommentBalloons { label, pages, items, state, place, width, now, read_only } = self;
+        let CommentBalloons { label, pages, items, state, place, width, now, read_only, left } = self;
         let room = ui.available_rect_before_wrap();
         let env = Env::of(ui);
         let words = env.words::<CommentsWords>();
-        let rtl = env.direction.is_rtl();
+        // Which side of the pages the balloons and their leaders are on.
+        let rtl = on_left(left, env.direction.is_rtl());
         let gap = env.tokens.space.gap.row;
         let width = width.unwrap_or(env.tokens.size.dock.column);
         let now = now.unwrap_or(0);
@@ -377,5 +404,20 @@ impl Component for Leaders {
 
     fn finish(self, cx: Cx<'_, Self>) -> Response {
         cx.response.clone()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod side_tests {
+    use craft_ui::testing::trial;
+
+    use super::on_left;
+
+    #[trial]
+    pub(crate) fn the_side_follows_the_interface_unless_the_app_says() {
+        assert!(!on_left(None, false));
+        assert!(on_left(None, true));
+        assert!(on_left(Some(true), false), "a right-to-left document in a left-to-right interface");
+        assert!(!on_left(Some(false), true));
     }
 }
