@@ -67,3 +67,19 @@ fn outline_writer_emits_powerpoint_headings_runs_and_unicode() {
     let doc = crate::read(rtf.as_bytes()).unwrap();
     assert_eq!(doc.blocks.len(), 4);
 }
+
+#[test]
+fn outline_paragraphs_take_extra_controls_after_they_begin() {
+    let mut w = OutlineWriter::new("Liberation Sans");
+    w.begin_title();
+    w.controls("\\rtlpar\\qr\\rtlch ");
+    w.run("مرحبا", false, false, false);
+    w.end_title();
+    w.begin_body(0);
+    w.controls("\\rtlpar\\qr\\rtlch ");
+    w.run("نص", false, false, false);
+    w.end_body();
+    let out = w.finish();
+    assert!(out.contains("\\pard\\s1\\outlinelevel0\\sb240\\b\\fs32 \\rtlpar\\qr\\rtlch \\u"), "{out}");
+    assert!(out.contains("\\fs24 \\rtlpar\\qr\\rtlch \\u"), "{out}");
+}

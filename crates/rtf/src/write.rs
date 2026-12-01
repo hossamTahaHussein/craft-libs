@@ -306,6 +306,12 @@ impl OutlineWriter {
         self.out.push_str("\\par\n");
     }
 
+    /// Appends control words to the paragraph just begun: a right-to-left paragraph's
+    /// `\rtlpar\qr\rtlch `, say. `words` is written as it is (it must be valid RTF).
+    pub fn controls(&mut self, words: &str) {
+        self.out.push_str(words);
+    }
+
     /// Appends an inline line break (`\line `).
     pub fn line_break(&mut self) {
         self.out.push_str("\\line ");
