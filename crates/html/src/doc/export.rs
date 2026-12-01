@@ -37,9 +37,12 @@ fn css_font_name(name: &str) -> String {
     o
 }
 
-fn align_css(a: Option<Align>) -> Option<&'static str> {
+/// CSS for a paragraph's alignment. A right-to-left paragraph's Left and Right are its start and
+/// end, so its end is CSS's left (its start is the default under `dir="rtl"`).
+fn align_css(a: Option<Align>, rtl: bool) -> Option<&'static str> {
     match a? {
         Align::Center => Some("text-align:center"),
+        Align::Right if rtl => Some("text-align:left"),
         Align::Right => Some("text-align:right"),
         Align::Justify | Align::Distribute => Some("text-align:justify"),
         Align::Left => None,
@@ -111,6 +114,10 @@ fn fmt_tags(f: &Fmt) -> (String, Vec<&'static str>) {
     }
     if let Some(fam) = &f.font {
         css.push(format!("font-family:{}", esc(&css_font_name(fam))));
+    }
+    // A right-to-left run (Arabic or Hebrew in its own direction).
+    if f.rtl {
+        tag("<span dir=\"rtl\">", "</span>");
     }
     if !css.is_empty() {
         open.push_str(&format!("<span style=\"{}\">", css.join(";")));
@@ -266,7 +273,7 @@ fn spacing_css(s: &Spacing) -> Vec<String> {
 /// `spaced` its spacing and indents, a page break before it and its shading.
 fn para_attrs(p: &Para, spaced: bool) -> String {
     let mut css: Vec<String> = Vec::new();
-    if let Some(a) = align_css(p.align) {
+    if let Some(a) = align_css(p.align, p.rtl) {
         css.push(a.to_string());
     }
     if spaced {
@@ -278,7 +285,8 @@ fn para_attrs(p: &Para, spaced: bool) -> String {
     if let Some(bg) = p.extra.as_ref().and_then(|x| x.shading) {
         css.push(format!("background-color:#{}", bg.hex()));
     }
-    if css.is_empty() { String::new() } else { format!(" style=\"{}\"", css.join(";")) }
+    let dir = if p.rtl { " dir=\"rtl\"" } else { "" };
+    if css.is_empty() { dir.to_string() } else { format!("{dir} style=\"{}\"", css.join(";")) }
 }
 
 /// A paragraph, heading or rule as HTML, with `spaced` keeping its spacing and indents.
@@ -296,7 +304,7 @@ fn para_html(p: &Para, spaced: bool) -> String {
 
 /// Render an HTML table element, emitting `<colgroup>` column widths and cell attributes.
 fn table_html(t: &FTable, out: &mut String, depth: usize) {
-    out.push_str("<table style=\"border-collapse:collapse\">\n");
+    out.push_str(if t.rtl { "<table dir=\"rtl\" style=\"border-collapse:collapse\">\n" } else { "<table style=\"border-collapse:collapse\">\n" });
     if !t.widths.is_empty() {
         out.push_str("<colgroup>\n");
         for w in &t.widths {
@@ -399,10 +407,11 @@ fn table_html(t: &FTable, out: &mut String, depth: usize) {
                 }
                 _ => None,
             };
-            if let Some(a) = single.and_then(|p| align_css(p.align)) {
+            if let Some(a) = single.and_then(|p| align_css(p.align, p.rtl)) {
                 css.push(a.to_string());
             }
-            out.push_str(&format!("<{tag}{attrs} style=\"{}\">", css.join(";")));
+            let dir = if single.is_some_and(|p| p.rtl) { " dir=\"rtl\"" } else { "" };
+            out.push_str(&format!("<{tag}{attrs}{dir} style=\"{}\">", css.join(";")));
             match single {
                 Some(p) => out.push_str(&inlines_html(&p.inlines)),
                 None => {

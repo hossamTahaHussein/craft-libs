@@ -48,9 +48,13 @@ struct El {
     page_break_after: bool,
     /// Li: a paragraph of this item was already emitted.
     used: bool,
+    /// Its direction (`dir`, CSS `direction`): `Some(true)` right to left, `None` inherits.
+    dir: Option<bool>,
 }
 
 struct TableB {
+    /// Right to left: its first column at the right (`dir`, CSS `direction`, its own or inherited).
+    rtl: bool,
     rows: Vec<Vec<Cell>>,
     row: Option<Vec<Cell>>,
     group_start: usize,
@@ -104,6 +108,24 @@ struct ElementStyle {
     preserve: bool,
     page_break: bool,
     page_break_after: bool,
+    dir: Option<bool>,
+}
+
+/// An element's direction: its `dir` attribute, else a `direction` declaration in its CSS;
+/// `Some(true)` is right to left, `None` inherits.
+fn dir_of(attrs: &[(String, String)], css: &str) -> Option<bool> {
+    let word = |v: &str| match v.trim().to_ascii_lowercase().as_str() {
+        "rtl" => Some(true),
+        "ltr" => Some(false),
+        _ => None,
+    };
+    attr(attrs, "dir").and_then(word).or_else(|| {
+        // The last declaration wins, as in CSS.
+        css.split(';').rev().take(256).find_map(|decl| {
+            let (k, v) = decl.split_once(':')?;
+            k.trim().eq_ignore_ascii_case("direction").then(|| word(super::css::strip_important(v))).flatten()
+        })
+    })
 }
 
 fn apply_font_attributes(attrs: &[(String, String)], fmt: &mut Fmt) {
@@ -710,6 +732,16 @@ impl<'r> Builder<'r> {
             if let Some(bg) = block_shading {
                 p.extra.get_or_insert_with(Default::default).shading = Some(bg);
             }
+            p.rtl = self.block_dir().unwrap_or(false);
+            // HTML's left and right are sides of the page; a right-to-left paragraph's Left is
+            // its start, the right side.
+            if p.rtl {
+                p.align = p.align.map(|a| match a {
+                    Align::Left => Align::Right,
+                    Align::Right => Align::Left,
+                    a => a,
+                });
+            }
             self.para = Some(p);
         }
         self.para.get_or_insert_with(Para::default)
@@ -949,7 +981,7 @@ impl<'r> Builder<'r> {
                     // Keep at most MAX_ROWS rows (the model drops the rest anyway): bounds the
                     // O(rows × rowspan) work of `insert_covered` on a table of millions of `<tr>`.
                     let rows: Vec<_> = t.rows.into_iter().take(craft_wordmodel::table::MAX_ROWS).collect();
-                    let mut ft = FTable { rows, widths: Vec::new(), borderless, extra: None, kept: None, wrap: None };
+                    let mut ft = FTable { rows, widths: Vec::new(), borderless, extra: None, kept: None, wrap: None, rtl: t.rtl };
                     let col_widths = &t.col_widths;
                     if !ft.rows.is_empty() {
                         ft.insert_covered();
@@ -1256,7 +1288,19 @@ impl<'r> Builder<'r> {
             // background, so drop it too rather than painting light text on the page default.
             fmt.color = None;
         }
-        ElementStyle { fmt, block_background, align, preserve, page_break, page_break_after }
+        let dir = dir_of(attrs, css);
+        // A paragraph's direction comes from its block ancestors; an inline element marks its text.
+        if kind == ElKind::Inline
+            && let Some(rtl) = dir
+        {
+            fmt.rtl = rtl;
+        }
+        ElementStyle { fmt, block_background, align, preserve, page_break, page_break_after, dir }
+    }
+
+    /// The direction the open block elements give: the innermost that sets one.
+    fn block_dir(&self) -> Option<bool> {
+        self.stack.iter().rev().filter(|e| e.kind != ElKind::Inline).find_map(|e| e.dir)
     }
 
     pub(super) fn start(&mut self, name: &str, attrs: &[(String, String)], self_close: bool) {
@@ -1292,9 +1336,11 @@ impl<'r> Builder<'r> {
             self.flush();
         }
         let css = self.css_of(name, attrs);
-        let ElementStyle { mut fmt, block_background, align, preserve, page_break, page_break_after } = self.element_style(name, attrs, kind, &css);
+        let ElementStyle { mut fmt, block_background, align, preserve, page_break, page_break_after, dir } =
+            self.element_style(name, attrs, kind, &css);
         match kind {
             ElKind::Table => self.tables.push(TableB {
+                rtl: dir.or_else(|| self.block_dir()).unwrap_or(false),
                 rows: Vec::new(),
                 row: None,
                 group_start: 0,
@@ -1397,6 +1443,7 @@ impl<'r> Builder<'r> {
             page_break,
             page_break_after,
             used: false,
+            dir,
         });
     }
 

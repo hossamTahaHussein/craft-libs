@@ -2198,3 +2198,42 @@ fn the_fragment_leaves_code_and_table_cells_unspaced() {
     assert!(fragment.contains("One") && fragment.contains("code"), "{fragment}");
     assert!(!fragment.contains("margin-"), "{fragment}");
 }
+
+/// Direction from `dir` and CSS `direction`: a block's (and its paragraphs'), an inline element's
+/// (its runs'), a table's (its first column at the right), and a whole page's (`<html dir>`,
+/// `<body dir>`), as the Arabic and Hebrew web writes it.
+#[test]
+fn direction_is_read_from_dir_and_css() {
+    let f = parse(
+        r#"<p dir="rtl">مرحبا</p><div dir="rtl"><p>داخل</p></div><p style="direction: rtl">نمط</p>
+        <p>Left <span dir="rtl">عربي</span></p><table dir="rtl"><tr><td>خلية</td></tr></table>"#,
+    );
+    let rtl = |t: &str| paras(&f).iter().find(|p| p.inlines.iter().any(|i| matches!(i, Inline::Text(s, _) if s.contains(t)))).map(|p| p.rtl);
+    assert_eq!((rtl("مرحبا"), rtl("داخل"), rtl("نمط"), rtl("Left")), (Some(true), Some(true), Some(true), Some(false)));
+    let mixed = paras(&f).into_iter().find(|p| p.inlines.iter().any(|i| matches!(i, Inline::Text(s, _) if s.contains("Left")))).unwrap();
+    let span = mixed.inlines.iter().find_map(|i| if let Inline::Text(s, f) = i { s.contains("عربي").then_some(f.rtl) } else { None });
+    assert_eq!(span, Some(true), "the span's run");
+    assert!(f.blocks.iter().any(|b| matches!(b, FBlock::Table(t) if t.rtl)), "the table");
+    // A whole page: its paragraphs and tables, without marking every run.
+    let page = parse(r#"<html dir="rtl"><body><p>صفحة</p><table><tr><td>خلية</td></tr></table></body></html>"#);
+    let p = paras(&page)[0];
+    assert!(p.rtl && !fmt_of(p).rtl);
+    assert!(page.blocks.iter().any(|b| matches!(b, FBlock::Table(t) if t.rtl)));
+    assert!(paras(&parse(r#"<body dir="rtl"><p>صفحة</p></body>"#))[0].rtl);
+}
+
+/// A right-to-left paragraph, run and table are written with `dir="rtl"` and read back the same;
+/// a right-to-left paragraph's Left is its start, so it stays as written.
+#[test]
+fn direction_survives_export() {
+    let html = r#"<p dir="rtl">مرحبا <span dir="ltr">x</span></p><p dir="rtl" style="text-align:right">بداية</p><p>English</p><table dir="rtl"><tr><td>خلية</td></tr></table>"#;
+    let doc = crate::doc::import(html);
+    let out = crate::doc::export(&doc);
+    assert!(out.contains("dir=\"rtl\""), "{out}");
+    let back = parse(&out);
+    let ps = paras(&back);
+    let find = |t: &str| ps.iter().find(|p| p.inlines.iter().any(|i| matches!(i, Inline::Text(s, _) if s.contains(t)))).copied().unwrap();
+    assert!(find("مرحبا").rtl && !find("English").rtl);
+    assert_eq!(find("بداية").align.unwrap_or(Align::Left), Align::Left, "the start of a right-to-left paragraph: {out}");
+    assert!(back.blocks.iter().any(|b| matches!(b, FBlock::Table(t) if t.rtl)), "{out}");
+}
