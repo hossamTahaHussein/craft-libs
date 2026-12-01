@@ -68,6 +68,31 @@ fn rtl_paragraphs_read_and_write_their_direction() {
     assert_eq!(bidi(&import(out.as_bytes()).unwrap()), [true, false, false]);
 }
 
+/// A run's direction (`\rtlch`, `\ltrch`) and a table's (`\rtlrow`, `\ltrrow`) are read and written back,
+/// as Word writes an Arabic run and a right-to-left table.
+#[test]
+fn rtl_runs_and_tables_read_and_write_their_direction() {
+    let rtf =
+        br"{\rtf1\ansi\pard\rtlpar{\rtlch A}{\ltrch B}\par\trowd\rtlrow\cellx2000\intbl x\cell\row\trowd\ltrrow\cellx2000\intbl y\cell\row\pard\par}";
+    let doc = import(rtf).unwrap();
+    let runs = |d: &Document| -> Vec<(String, Option<bool>)> {
+        let Some(Block::Para(p)) = d.body.first().map(|b| &**b) else { panic!("no paragraph") };
+        p.run_ranges().map(|(r, props)| (p.text[r].to_string(), props.rtl)).collect()
+    };
+    let tables = |d: &Document| -> Vec<bool> {
+        d.body.iter().filter_map(|b| if let Block::Table(t) = &**b { Some(t.props.bidi_visual) } else { None }).collect()
+    };
+    let read = runs(&doc);
+    assert!(read.iter().any(|(t, rtl)| t.contains('A') && *rtl == Some(true)), "{read:?}");
+    assert!(read.iter().all(|(t, rtl)| !t.contains('B') || *rtl != Some(true)), "{read:?}");
+    assert_eq!(tables(&doc), [true, false], "rtlrow, then a table of its own with ltrrow");
+    let out = export(&doc);
+    assert!(out.contains("\\rtlch") && out.contains("\\rtlrow"), "{out}");
+    let back = import(out.as_bytes()).unwrap();
+    assert_eq!(runs(&back).iter().filter(|(_, rtl)| *rtl == Some(true)).count(), 1, "{:?}", runs(&back));
+    assert_eq!(tables(&back).first(), Some(&true));
+}
+
 #[test]
 fn rtl_paragraph_styles_carry_their_direction() {
     // Word often writes the direction in the style: `{\s1\rtlpar RTL;}` then `\pard\s1`.

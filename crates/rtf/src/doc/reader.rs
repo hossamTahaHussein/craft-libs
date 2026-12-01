@@ -94,6 +94,10 @@ pub(super) struct Reader {
     pub(super) defs: Vec<CellDef>,
     pub(super) def_cur: CellDef,
     pub(super) row_header: bool,
+    /// The row being read is right to left (`\rtlrow`).
+    pub(super) row_rtl: bool,
+    /// The table being read is right to left: its first row was.
+    pub(super) table_rtl: Option<bool>,
     pub(super) created: Option<(u32, u32, u32, u32, u32)>,
     pub(super) rule_pending: bool,
     // Notes and comments (only when the caller wants them).
@@ -142,6 +146,8 @@ impl Reader {
         std::mem::swap(&mut o.defs, &mut self.defs);
         std::mem::swap(&mut o.def_cur, &mut self.def_cur);
         std::mem::swap(&mut o.row_header, &mut self.row_header);
+        std::mem::swap(&mut o.row_rtl, &mut self.row_rtl);
+        std::mem::swap(&mut o.table_rtl, &mut self.table_rtl);
         std::mem::swap(&mut o.rule_pending, &mut self.rule_pending);
         std::mem::swap(&mut o.table_rights, &mut self.table_rights);
         o
@@ -525,6 +531,11 @@ impl Reader {
             out.push(c);
         }
         if !out.is_empty() && self.table.len() < craft_wordmodel::table::MAX_ROWS {
+            // A row of the other direction starts a table of its own, as Word reads it.
+            if self.table_rtl.is_some_and(|rtl| rtl != self.row_rtl) {
+                self.push_table();
+            }
+            self.table_rtl = Some(self.row_rtl);
             rights.truncate(out.len());
             self.table.push(out);
             self.table_rights.push(rights);
@@ -539,12 +550,18 @@ impl Reader {
             }
             self.end_row();
         }
+        self.push_table();
+    }
+
+    /// The rows read so far as a table.
+    fn push_table(&mut self) {
         if !self.table.is_empty() {
             let mut rows = std::mem::take(&mut self.table);
             let rights = std::mem::take(&mut self.table_rights);
             let widths = column_grid(&mut rows, &rights);
             // Word draws only the borders the cells name: no grid style, each cell its own.
-            self.body.push(FBlock::Table(FTable { rows, widths, borderless: true, extra: None, kept: None, wrap: None }));
+            let rtl = self.table_rtl.take().unwrap_or(false);
+            self.body.push(FBlock::Table(FTable { rows, widths, borderless: true, extra: None, kept: None, wrap: None, rtl }));
         }
     }
 }

@@ -197,6 +197,12 @@ impl Reader {
             // direction in RTF); some writers used them for paragraphs, so they are read too.
             "rtlpar" | "rtldir" => self.st.rtldir = Some(true),
             "ltrpar" | "ltrdir" => self.st.rtldir = Some(false),
+            // The run's direction: Word writes `\rtlch` before Arabic or Hebrew text.
+            "rtlch" => self.st.fmt.rtl = true,
+            "ltrch" => self.st.fmt.rtl = false,
+            // The row's direction: a right-to-left table has its first column at the right.
+            "rtlrow" => self.row_rtl = true,
+            "ltrrow" => self.row_rtl = false,
             "s" => self.st.style = pv,
             "outlinelevel" => self.st.outline = Some(pv.clamp(0, 9) as u8),
             "pagebb" => self.st.pagebb = on,
@@ -213,6 +219,7 @@ impl Reader {
                 self.defs.clear();
                 self.def_cur = CellDef::default();
                 self.row_header = false;
+                self.row_rtl = false;
             }
             "trhdr" => self.row_header = true,
             "clvmgf" => self.def_cur.vmerge = 1,

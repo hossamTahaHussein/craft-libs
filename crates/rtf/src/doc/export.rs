@@ -479,6 +479,9 @@ impl Writer {
             let i = old.background.map_or(0, |c| self.t.color(c));
             ctl.push_str(&format!("\\chcbpat{i}"));
         }
+        if old.rtl != cur.rtl {
+            ctl.push_str(if old.rtl { "\\rtlch" } else { "\\ltrch" });
+        }
         ctl
     }
 
@@ -520,6 +523,10 @@ impl Writer {
         if let Some(c) = f.background {
             let i = self.t.color(c);
             ctl.push_str(&format!("\\chcbpat{i}"));
+        }
+        // A right-to-left run, as Word writes Arabic or Hebrew text (`\ltrch` is the default).
+        if f.rtl {
+            ctl.push_str("\\rtlch");
         }
         ctl
     }
@@ -806,6 +813,10 @@ impl Writer {
         };
         for row in &t.rows {
             out.push_str("\\trowd\\trgaph108\\trleft0");
+            // A right-to-left table: its first column at the right (`\ltrrow` is the default).
+            if t.rtl {
+                out.push_str("\\rtlrow");
+            }
             if !row.is_empty() && row.iter().all(|c| c.header) {
                 out.push_str("\\trhdr");
             }
