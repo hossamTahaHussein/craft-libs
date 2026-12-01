@@ -29,6 +29,7 @@ pub fn char_props(f: &Fmt) -> CharProps {
         size: f.size.filter(|s| s.is_finite() && *s >= 1.0 && *s <= 1638.0),
         font: if f.code { Some(MONO_FONT.to_string()) } else { f.font.as_deref().filter(|s| !s.is_empty()).map(str::to_string) },
         shading: f.background,
+        rtl: on(f.rtl),
         ..Default::default()
     }
     .with_extra(f)
@@ -901,6 +902,7 @@ impl<'a> Builder<'a> {
             tb.grid = t.widths.iter().map(|w| w.min(1584.0)).collect();
         }
         tb.rows.clear();
+        tb.props.bidi_visual = t.rtl;
         if let Some(x) = &t.extra {
             tb.props.align = x.align;
             tb.props.width_pct = x.width_pct.filter(|p| p.is_finite() && *p > 0.0).map(|p| p.min(100.0));

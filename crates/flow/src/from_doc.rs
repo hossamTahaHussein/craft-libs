@@ -87,6 +87,7 @@ fn fmt_of(doc: &Document, cp: &CharProps, in_code: bool) -> Fmt {
         size: e.size,
         font: if code || in_code { None } else { e.shown_font().map(Arc::from) },
         background: e.highlight.and_then(|h| h.rgb()).or(e.shading),
+        rtl: e.rtl == Some(true),
         ins: None,
         del: None,
         fmt_change: None,
@@ -1298,7 +1299,7 @@ fn flow_table(doc: &Document, t: &Table, depth: usize, tracked: FlowOpts, links:
     let extra = extra.map(Box::new);
     let kept = (tracked.paras && depth == 0).then(|| doc.kept.of("odt").and_then(|k| k.table(t)).cloned()).flatten();
     let wrap = (tracked.paras && depth == 0).then(|| doc.kept.of("odt").and_then(|k| k.table_wrap(t)).cloned().map(Box::new)).flatten();
-    FTable { rows, widths: t.grid.clone(), borderless, extra, kept, wrap }
+    FTable { rows, widths: t.grid.clone(), borderless, extra, kept, wrap, rtl: t.props.bidi_visual }
 }
 
 /// The document body as a flow.

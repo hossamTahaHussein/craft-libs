@@ -128,6 +128,8 @@ pub struct Fmt {
     pub font: Option<Arc<str>>,
     /// Background (highlight / shading).
     pub background: Option<Rgb>,
+    /// The run reads right to left (Word's `w:rtl`, RTF's `\rtlch`, HTML's `dir="rtl"` on an inline element).
+    pub rtl: bool,
     /// Tracked insertion of this text (formats that keep revisions: RTF).
     pub ins: Option<RevMark>,
     /// Tracked deletion of this text. Only `from_doc_tracked` keeps deleted text in a flow.
@@ -957,6 +959,9 @@ pub struct FTable {
     /// Wrappers kept as read around it (sections): the start tags opening before it and how
     /// many close after it, as a paragraph's (`Para::wrap`).
     pub wrap: Option<Box<(Vec<std::sync::Arc<str>>, u32)>>,
+    /// The table reads right to left: its first column at the right (Word's `w:bidiVisual`,
+    /// RTF's `\rtlrow`, HTML's `dir="rtl"`).
+    pub rtl: bool,
 }
 
 /// A table's placement and row heights ([`FTable::extra`]).
