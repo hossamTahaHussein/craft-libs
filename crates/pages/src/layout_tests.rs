@@ -77,3 +77,19 @@ fn a_page_fit_two_up_row_fits_the_spread_with_and_without_a_cover() {
 }
 
 // Every zoom the view offers lays out as shown: 6400 % is not cut to a smaller scale.
+
+/// A right-to-left document keeps its markup area (comment balloons) at the page's left, as Word does: the page sits
+/// after that column in its slot, and the slots are as wide as before.
+#[trial]
+fn the_markup_area_can_be_at_the_left() {
+    let right = LayoutOptions { markup: 216.0, ..LayoutOptions::WORD };
+    let left = LayoutOptions { markup_left: true, ..right };
+    let sizes = [LETTER, LETTER];
+    let wide = Size::new(3000.0, 800.0);
+    let (r, l) = (place_pages(&sizes, 1.0, wide, &right, &SPACING), place_pages(&sizes, 1.0, wide, &left, &SPACING));
+    for (a, b) in r.rects.iter().zip(&l.rects) {
+        assert_eq!(b.x0 - a.x0, 216.0, "the page moves past the markup column: {a:?} {b:?}");
+        assert_eq!(b.width(), a.width());
+    }
+    assert_eq!(r.size, l.size);
+}

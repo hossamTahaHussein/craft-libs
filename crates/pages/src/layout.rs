@@ -103,17 +103,33 @@ pub struct LayoutOptions {
     /// Page points beside each page for comment and revision balloons (WordCraft's markup area,
     /// 216 pt when shown), or 0.
     pub markup: f64,
+    /// The markup area is at the page's left (a right-to-left document's, as Word puts it), not its right.
+    pub markup_left: bool,
     /// [`PageDisplay::Columns`]: at least this many pages across.
     pub min_columns: usize,
 }
 
 impl LayoutOptions {
     /// PdfCraft's: single page, continuous, page gaps.
-    pub const ACROBAT: LayoutOptions =
-        LayoutOptions { display: PageDisplay::Single, cover: false, continuous: true, page_gaps: true, markup: 0.0, min_columns: 1 };
+    pub const ACROBAT: LayoutOptions = LayoutOptions {
+        display: PageDisplay::Single,
+        cover: false,
+        continuous: true,
+        page_gaps: true,
+        markup: 0.0,
+        markup_left: false,
+        min_columns: 1,
+    };
     /// WordCraft's: as many across as fit, continuous, page gaps.
-    pub const WORD: LayoutOptions =
-        LayoutOptions { display: PageDisplay::Columns, cover: false, continuous: true, page_gaps: true, markup: 0.0, min_columns: 1 };
+    pub const WORD: LayoutOptions = LayoutOptions {
+        display: PageDisplay::Columns,
+        cover: false,
+        continuous: true,
+        page_gaps: true,
+        markup: 0.0,
+        markup_left: false,
+        min_columns: 1,
+    };
 }
 
 /// The spacing of a page layout: screen points, except [`white_space_pad`](Self::white_space_pad),
@@ -230,7 +246,9 @@ pub fn place_pages(sizes: &[Size], scale: f64, viewport: Size, options: &LayoutO
                 let row_h = row.0.iter().map(|s| s.height).fold(0.0, f64::max);
                 for (i, (size, dim)) in row.0.iter().zip(row.1).enumerate() {
                     let centred = ((widest - dim.width) * scale / 2.0).max(0.0);
-                    let x = (content_w - row_w) / 2.0 + i as f64 * (slot + gap) + centred;
+                    // A markup area at the left puts the page after it in its slot.
+                    let before = if options.markup_left { markup * scale } else { 0.0 };
+                    let x = (content_w - row_w) / 2.0 + i as f64 * (slot + gap) + centred + before;
                     rects.push(Rect::from_origin_size(Point::new(x, y), *size));
                 }
                 y += row_h + gap;
