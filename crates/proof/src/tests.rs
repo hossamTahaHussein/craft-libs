@@ -636,7 +636,7 @@ fn every_lang() -> Vec<ProofLang> {
     // Stops compiling when a language is added: add it to the list below too.
     let _ = |l: L| match l {
         L::En | L::EnGb | L::EnAu | L::EnCa | L::Pl | L::Bg | L::Pt | L::It | L::Hr | L::Tr | L::Ru | L::Cs | L::Id => (),
-        L::Es | L::EsMx | L::Es419 | L::EsUy | L::Gu | L::Hi | L::De | L::Pack(_) | L::Other => (),
+        L::Es | L::EsMx | L::Es419 | L::EsUy | L::Gu | L::Hi | L::De | L::Ar | L::Pack(_) | L::Other => (),
     };
     let fr = ProofLang::from_tag(Some("fr"));
     assert!(matches!(fr, L::Pack(_)), "{fr:?}");
@@ -661,6 +661,7 @@ fn every_lang() -> Vec<ProofLang> {
         L::Gu,
         L::Hi,
         L::De,
+        L::Ar,
         fr,
         L::Other,
     ]

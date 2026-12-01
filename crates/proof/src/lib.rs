@@ -74,6 +74,7 @@
 
 pub mod affix;
 mod affix_suggest;
+pub mod ar;
 /// The Language data embedded from craft-i18n by `build.rs` (each constant empty when it isn't).
 mod data {
     include!(concat!(env!("OUT_DIR"), "/language_data.rs"));
@@ -545,7 +546,7 @@ pub fn check_spelling(text: &str) -> Vec<Issue> {
 
 /// [`check_spelling`] with the File › Options › Proofing choices.
 pub fn check_spelling_with(text: &str, opts: &Options) -> Vec<Issue> {
-    spelling_issues(text, |_| ProofLang::En, opts)
+    spelling_issues(text, |_, _| ProofLang::En, opts)
 }
 
 /// Spelling issues in a paragraph of text in `lang` (none for a language without a dictionary;
@@ -554,7 +555,7 @@ pub fn check_spelling_in(text: &str, lang: ProofLang) -> Vec<Issue> {
     if !lang.is_proofed() {
         return Vec::new();
     }
-    spelling_issues(text, |_| lang, &Options::default())
+    spelling_issues(text, |_, _| lang, &Options::default())
 }
 
 /// Spelling issues of every word of `text`, each word spelled in `lang(word_start)`.
@@ -563,7 +564,7 @@ pub fn check_spelling_in(text: &str, lang: ProofLang) -> Vec<Issue> {
 /// once per token and shared by every word punctuation splits out of it. Classifying per word
 /// rescanned the token each time, so a long whitespace-free run of punctuation-separated words
 /// cost quadratic scanning (#1335).
-fn spelling_issues(text: &str, lang: impl Fn(usize) -> ProofLang, opts: &Options) -> Vec<Issue> {
+fn spelling_issues(text: &str, lang: impl Fn(usize, &str) -> ProofLang, opts: &Options) -> Vec<Issue> {
     let mut token = (0, 0, false);
     let mut issues: Vec<Issue> = words(text)
         .into_iter()
@@ -571,7 +572,7 @@ fn spelling_issues(text: &str, lang: impl Fn(usize) -> ProofLang, opts: &Options
             if a < token.0 || a >= token.1 {
                 token = enclosing_token(text, a, b);
             }
-            spelling_issue(text, a, b, lang(a), opts, token.2)
+            spelling_issue(text, a, b, lang(a, text.get(a..b).unwrap_or("")), opts, token.2)
         })
         .collect();
     de::filter_coordinated_compounds(text, &mut issues);
@@ -597,6 +598,9 @@ pub(crate) fn is_address(token: &str) -> bool {
 /// The spelling mark's message in `lang`: a built-in language's own, a pack language's when we
 /// have it (German, Bulgarian and other common ones), else English.
 fn spelling_message(lang: ProofLang) -> &'static str {
+    if lang == ProofLang::Ar {
+        return "خطأ إملائي محتمل";
+    }
     if let Some(l) = language(lang.built_in()) {
         return l.message;
     }
@@ -662,6 +666,9 @@ pub fn is_correct_in_with(word: &str, lang: ProofLang, opts: &Options) -> bool {
     if lang.is_english() {
         return is_correct_english(word, lang, opts);
     }
+    if lang == ProofLang::Ar {
+        return accepted_by_options(word, opts) || ar::is_correct(word);
+    }
     if let Some(l) = lang.spelling_locale() {
         return accepted_by_options(word, opts) || pack_lang::is_correct(word, l, opts);
     }
@@ -675,6 +682,9 @@ pub fn suggest_in(word: &str, max: usize, lang: ProofLang) -> Vec<String> {
     let word = &*composed(word);
     if lang.is_english() {
         return suggest_english(word, max, lang);
+    }
+    if lang == ProofLang::Ar {
+        return ar::suggest(word, max);
     }
     if let Some(l) = lang.spelling_locale() {
         return pack_lang::suggest(word, max, l);
@@ -719,12 +729,33 @@ pub fn check_text(text: &str, spans: &[(Range<usize>, ProofLang)]) -> Vec<Issue>
 /// `list_item` marks a list paragraph: items are often fragments, so the English rule asking for
 /// a capital on the paragraph's first word is off for it (later sentences are still checked).
 pub fn check_text_with(text: &str, spans: &[(Range<usize>, ProofLang)], opts: &Options, grammar: bool, list_item: bool) -> Vec<Issue> {
-    // A paragraph in many pack languages loads each dictionary once.
-    pack_lang::in_one_check(|| check_text_once(text, spans, opts, grammar, list_item))
+    check_text_bidi(text, spans, &[], opts, grammar, list_item)
 }
 
-/// [`check_text_with`], inside one [`pack_lang::in_one_check`].
-fn check_text_once(text: &str, spans: &[(Range<usize>, ProofLang)], opts: &Options, grammar: bool, list_item: bool) -> Vec<Issue> {
+/// [`check_text_with`] where `bidi` gives the right-to-left language of byte ranges (`w:lang
+/// w:bidi`, in order, not overlapping): Arabic-script words are spelled in it, in Arabic where
+/// none is given (Word's default).
+pub fn check_text_bidi(
+    text: &str,
+    spans: &[(Range<usize>, ProofLang)],
+    bidi: &[(Range<usize>, ProofLang)],
+    opts: &Options,
+    grammar: bool,
+    list_item: bool,
+) -> Vec<Issue> {
+    // A paragraph in many pack languages loads each dictionary once.
+    pack_lang::in_one_check(|| check_text_once(text, spans, bidi, opts, grammar, list_item))
+}
+
+/// [`check_text_bidi`], inside one [`pack_lang::in_one_check`].
+fn check_text_once(
+    text: &str,
+    spans: &[(Range<usize>, ProofLang)],
+    bidi: &[(Range<usize>, ProofLang)],
+    opts: &Options,
+    grammar: bool,
+    list_item: bool,
+) -> Vec<Issue> {
     // Sorted, empty ones dropped, neighbours of one language merged.
     let mut sorted: Vec<&(Range<usize>, ProofLang)> = spans.iter().filter(|(r, _)| r.start < r.end).collect();
     sorted.sort_by_key(|s| s.0.start);
@@ -749,7 +780,13 @@ fn check_text_once(text: &str, spans: &[(Range<usize>, ProofLang)], opts: &Optio
         let k = merged.partition_point(|(r, _)| r.end <= i);
         merged.get(k).filter(|(r, _)| r.start <= i).map_or(default, |s| s.1)
     };
-    let mut v: Vec<Issue> = spelling_issues(text, lang_at, opts);
+    // An Arabic-script word is spelled in the right-to-left language, Arabic unless one is given.
+    let bidi_at = |i: usize| -> ProofLang {
+        let k = bidi.partition_point(|(r, _)| r.end <= i);
+        bidi.get(k).filter(|(r, _)| r.start <= i).map_or(ProofLang::Ar, |s| s.1)
+    };
+    let word_lang = |i: usize, w: &str| if ar::is_arabic_script(w) { bidi_at(i) } else { lang_at(i) };
+    let mut v: Vec<Issue> = spelling_issues(text, word_lang, opts);
     if !grammar {
         v.sort_by_key(|i| (i.start, i.end));
         return v;

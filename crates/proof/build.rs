@@ -69,8 +69,26 @@ fn embeds(rel: &str, locale: &str, opted: &[String]) -> bool {
     is_ours(rel) || locale.starts_with("en-") || opted.iter().any(|o| o == locale || o == "all")
 }
 
+/// Compresses the bundled Arabic dictionary (`data/ar`, Ayaspell) into the build directory;
+/// [`crate::ar`] includes it and inflates it the first time an Arabic word is checked. A checkout
+/// without it builds without Arabic spelling (no marks).
+fn arabic_dictionary() {
+    let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default()).join("data/ar");
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default());
+    for name in ["ar.aff", "ar.dic"] {
+        let src = root.join(name);
+        println!("cargo::rerun-if-changed={}", src.display());
+        let data = std::fs::read(&src).unwrap_or_default();
+        let packed = if data.is_empty() { Vec::new() } else { miniz_oxide::deflate::compress_to_vec(&data, 9) };
+        if let Err(e) = std::fs::write(out.join(format!("{name}.z")), packed) {
+            println!("cargo::warning=couldn't write the Arabic dictionary: {e}");
+        }
+    }
+}
+
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
+    arabic_dictionary();
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_DIR");
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_REQUIRED");
     println!("cargo::rerun-if-env-changed=CRAFT_PROOF_EMBED");

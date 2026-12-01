@@ -530,6 +530,8 @@ pub(crate) fn region_locales(names: &[&str]) -> Vec<String> {
 /// and languages without proofing.
 fn hyphenation_locales(lang: ProofLang) -> Vec<String> {
     let names: &[&str] = match lang {
+        // Arabic isn't hyphenated.
+        ProofLang::Ar => &[],
         ProofLang::Pl => &["pl"],
         ProofLang::Bg => &["bg"],
         ProofLang::Pt => &["pt"],

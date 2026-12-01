@@ -80,6 +80,11 @@ pub enum ProofLang {
     /// ([`crate::hi`]). Hyphenation breaks between aksharas ([`crate::indic`]), or follows a `hi`
     /// pack's patterns.
     Hi,
+    /// Arabic (`ar`, `ar-SA`, `ar-EG`…; also ISO 639-2 `ara`): the bundled Ayaspell dictionary
+    /// ([`crate::ar`]). Also the language of Arabic-script words in text whose right-to-left
+    /// language isn't set (Word's default right-to-left language is Arabic). No grammar rules or
+    /// hyphenation (Arabic isn't hyphenated).
+    Ar,
     /// German (`de`, `de-DE`, `de-AT`…; `de-CH` and `de-LI` are [`ProofLang::Pack`] `de-ch`, with
     /// their own dictionary and these patterns): hyphenation by the German patterns (reformed
     /// spelling), and spelling when a German Hunspell dictionary or `de` pack is found. No grammar
@@ -100,7 +105,7 @@ pub enum ProofLang {
 
 impl ProofLang {
     /// Every language with a spelling dictionary, in display order.
-    pub const PROOFED: [ProofLang; 18] = [
+    pub const PROOFED: [ProofLang; 19] = [
         ProofLang::En,
         ProofLang::EnGb,
         ProofLang::EnAu,
@@ -119,6 +124,7 @@ impl ProofLang {
         ProofLang::EsUy,
         ProofLang::Gu,
         ProofLang::Hi,
+        ProofLang::Ar,
     ];
 
     /// The proofing language of a BCP 47 tag (`pl-PL`, `en_GB`, `PL`…). The primary subtag
@@ -162,6 +168,8 @@ impl ProofLang {
             ProofLang::Hi
         } else if primary.eq_ignore_ascii_case("es") || primary.eq_ignore_ascii_case("spa") {
             ProofLang::spanish(tag)
+        } else if primary.eq_ignore_ascii_case("ar") || primary.eq_ignore_ascii_case("ara") {
+            ProofLang::Ar
         } else if ["de", "deu", "ger"].iter().any(|c| primary.eq_ignore_ascii_case(c)) {
             // Swiss (and Liechtenstein) German spells without ß: its own dictionary (`de_CH`, a
             // `de-ch` pack).
@@ -247,6 +255,7 @@ impl ProofLang {
             ProofLang::Hi => "hi",
             ProofLang::Es | ProofLang::EsMx | ProofLang::Es419 | ProofLang::EsUy => "es",
             ProofLang::De => "de",
+            ProofLang::Ar => "ar",
             ProofLang::Other => "",
         }
     }
