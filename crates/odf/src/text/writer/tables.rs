@@ -151,6 +151,7 @@ impl Writer {
         let first = t.rows.first().and_then(|r| r.first()).and_then(|c| c.blocks.first());
         self.table_spaces.push(t.extra.as_ref().map(|x| x.space).unwrap_or_default());
         self.table_breaks.push(matches!(first, Some(FBlock::Para(p)) if p.page_break));
+        self.table_rtl.push(t.rtl);
         self.table_starts.push(self.master.take());
         let tn = format!("{}{}", self.prefix, self.tables.len());
         out.push_str(&format!("<table:table table:name=\"Table{tn}\" table:style-name=\"Table{tn}\">"));

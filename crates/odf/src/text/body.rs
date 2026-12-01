@@ -1433,7 +1433,9 @@ impl Body<'_> {
         let extra =
             model::TableExtra { align, width: None, width_pct, heights: Vec::new(), keep_rows: Vec::new(), fixed: true, space, header_rows: 0 };
         let background = get(a, "table:style-name").and_then(|s| self.styles.table_background(s));
+        let rtl = get(a, "table:style-name").is_some_and(|s| self.styles.table_rtl(s));
         self.tables.push(TableB {
+            rtl,
             rows: Vec::new(),
             row: Vec::new(),
             hcover: 0,

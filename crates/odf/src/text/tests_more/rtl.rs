@@ -28,3 +28,20 @@ fn right_to_left_paragraphs_round_trip() {
     let d = open("rl-tb");
     assert_eq!(bidi(&import(&export(&d).unwrap()).unwrap()), [Some(true), None]);
 }
+
+/// A right-to-left table (Word's `w:bidiVisual`: its first column at the right) is written with
+/// its table style's `style:writing-mode="rl-tb"` and read back right to left; a left-to-right one
+/// stays as it is.
+#[test]
+fn right_to_left_tables_round_trip() {
+    let mut d = Document::from_text("");
+    let mut rtl = craft_wordmodel::Table::new(1, 2, 300.0);
+    rtl.props.bidi_visual = true;
+    d.body.push(std::sync::Arc::new(craft_wordmodel::Block::Table(rtl)));
+    d.body.push(std::sync::Arc::new(craft_wordmodel::Block::Table(craft_wordmodel::Table::new(1, 2, 300.0))));
+    let bytes = export(&d).unwrap();
+    assert!(crate::text::tests::content_of(&bytes).contains("style:writing-mode=\"rl-tb\""));
+    let back = import(&bytes).unwrap();
+    let tables: Vec<bool> = back.body.iter().filter_map(|b| b.as_table()).map(|t| t.props.bidi_visual).collect();
+    assert_eq!(tables, [true, false]);
+}

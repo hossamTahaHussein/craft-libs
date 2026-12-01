@@ -280,6 +280,9 @@ struct StyleInfo {
     table_rel_width: Option<f32>,
     /// A table style's own space above and below (`fo:margin-top`, `fo:margin-bottom`), points.
     table_space: [Option<f32>; 2],
+    /// A table style's direction (`style:writing-mode` of its `style:table-properties`): right
+    /// to left puts its first column at the right.
+    table_rtl: Option<bool>,
     /// A table-row style's `style:table-row-properties`: its height (`style:row-height`, exact)
     /// or least height (`style:min-row-height`), points.
     row_height: Option<(f32, bool)>,
@@ -659,6 +662,12 @@ fn style_child(name: &str, q: &str, a: &Attrs, s: &mut StyleInfo) -> bool {
             }
             if let Some(v) = get(a, "style:page-number") {
                 s.page_number = Some(v.trim().parse::<u32>().ok().map(|n| n.min(32_767)));
+            }
+            // §20.394 `style:writing-mode`: `rl-tb` is a right-to-left table.
+            match get(a, "style:writing-mode").map(str::trim) {
+                Some("rl-tb" | "rl") => s.table_rtl = Some(true),
+                Some("lr-tb" | "lr") => s.table_rtl = Some(false),
+                _ => {}
             }
             // §20.300 `table:align`: `margins` fills the text width, as no alignment does.
             s.table_background = table_background_of(a).or(s.table_background);
@@ -1482,6 +1491,11 @@ impl Styles {
 
     /// A table style's own space above and below (points; each side from the nearest style in
     /// the chain giving it).
+    /// A table style's direction, whole chain: right to left or not.
+    pub(super) fn table_rtl(&self, name: &str) -> bool {
+        self.chain(name).iter().find_map(|(_, s)| s.table_rtl).unwrap_or(false)
+    }
+
     pub(super) fn table_space(&self, name: &str) -> [Option<f32>; 2] {
         let chain = self.chain(name);
         [0, 1].map(|i| chain.iter().find_map(|(_, s)| s.table_space.get(i).copied().flatten()))

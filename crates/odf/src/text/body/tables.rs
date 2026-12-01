@@ -67,6 +67,8 @@ pub(in crate::text) fn share_edges(rows: &mut [Vec<Cell>]) {
 }
 
 pub(in crate::text) struct TableB {
+    /// Right to left: its first column at the right (its style's `style:writing-mode`).
+    pub(in crate::text) rtl: bool,
     pub(in crate::text) rows: Vec<Vec<Cell>>,
     pub(in crate::text) row: Vec<Cell>,
     /// Covered cells still owed to the previous cell's column span.
@@ -145,6 +147,6 @@ impl TableB {
             || extra.width_pct.is_some()
             || extra.heights.iter().any(Option::is_some)
             || extra.keep_rows.contains(&true);
-        FTable { rows, widths, borderless, extra: kept.then(|| Box::new(extra)), kept: None, wrap: None }
+        FTable { rows, widths, borderless, extra: kept.then(|| Box::new(extra)), kept: None, wrap: None, rtl: self.rtl }
     }
 }

@@ -253,6 +253,8 @@ pub(super) struct Writer {
     table_looks: Vec<(Option<Align>, Option<f32>)>,
     /// Each table's whether it starts a page (its first paragraph does).
     table_breaks: Vec<bool>,
+    /// Each table's direction, in the order the tables were written.
+    table_rtl: Vec<bool>,
     /// Each table's own space above and below, points.
     table_spaces: Vec<[Option<f32>; 2]>,
     /// Row styles: their `style:table-row-properties` attributes.
@@ -1198,6 +1200,7 @@ impl Writer {
             // Aligned, or narrower than the text: as wide as its columns, with its relative width.
             let (align, pct) = self.table_looks.get(i).copied().unwrap_or_default();
             let brk = if self.table_breaks.get(i).copied().unwrap_or(false) { " fo:break-before=\"page\"" } else { "" };
+            let brk = if self.table_rtl.get(i).copied().unwrap_or(false) { format!("{brk} style:writing-mode=\"rl-tb\"") } else { brk.to_string() };
             let align = match align {
                 Some(Align::Left) => "left",
                 Some(Align::Center) => "center",
